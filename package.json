@@ -24,7 +24,7 @@
     "@oxlint/plugins": "1.95.0",
     "@types/node": "^26.0.0",
     "typescript": "^7.0.0",
-    "vite-plus": "1.7.0",
+    "vite-plus": "1.8.0",
     "vitest": "4.1.12",
     "wrangler": "^4.0.0"
   },
@@ -37,7 +37,7 @@
     "@vitest/spy": "4.1.12",
     "@vitest/utils": "4.1.12",
     "undici": "^8.0.0",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8000",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
     "vitest": "4.1.12"
   }
 }
