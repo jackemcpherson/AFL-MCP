@@ -4,6 +4,7 @@ dist/
 
 # Cloudflare
 .wrangler/
+.alchemy/
 
 # Environment
 .env

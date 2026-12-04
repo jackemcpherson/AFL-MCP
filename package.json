@@ -11,18 +11,24 @@
     "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.test.json && tsc -p tsconfig.node.json",
     "format": "vp check --fix",
     "test": "vp test --run",
+    "plan": "alchemy plan --stage prod --no-input",
+    "deploy": "alchemy deploy --stage prod --yes --no-input",
     "db:migrate": "wrangler d1 migrations apply afl-stats",
     "check:schema": "python3 scripts/test_schema_parity.py && python3 scripts/verify_schema_parity.py"
   },
   "dependencies": {
-    "effect": "4.1.6",
+    "effect": "4.2.0",
     "fitzroy": "7.1.0"
   },
   "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@cloudflare/vitest-pool-workers": "0.23.0",
     "@cloudflare/workers-types": "^5.0.0",
+    "@effect/platform-bun": "4.2.0",
+    "@effect/platform-node": "4.2.0",
     "@oxlint/plugins": "1.95.0",
     "@types/node": "^26.0.0",
+    "alchemy": "2.0.0-beta.88",
     "typescript": "^7.0.0",
     "vite-plus": "1.8.0",
     "vitest": "4.1.12",

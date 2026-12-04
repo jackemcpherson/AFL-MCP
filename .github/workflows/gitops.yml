@@ -1,0 +1,86 @@
+name: GitOps
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  ci:
+    name: CI checks
+    uses: ./.github/workflows/ci.yml
+
+  plan:
+    name: Plan / prod
+    needs: [ci]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Plan Alchemy stack
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_PLAN }}
+          CLOUDFLARE_ACCOUNT_ID: "3fe79ca9bd3dfd5397249c39ec674a25"
+        run: bunx alchemy plan --stage prod --no-input
+
+  apply:
+    name: Apply / prod
+    needs: [ci]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+    concurrency:
+      group: afl-mcp-prod
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Apply D1 migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_APPLY }}
+          CLOUDFLARE_ACCOUNT_ID: "3fe79ca9bd3dfd5397249c39ec674a25"
+        run: bunx wrangler d1 migrations apply afl-stats --remote
+
+      - name: Apply Alchemy stack
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_APPLY }}
+          CLOUDFLARE_ACCOUNT_ID: "3fe79ca9bd3dfd5397249c39ec674a25"
+        run: bunx alchemy deploy --stage prod --yes --no-input
+
+      - name: Verify live health endpoint
+        run: curl -fsS --retry 3 --max-time 10 https://afl.jackemcpherson.com/mcp/health
