@@ -175,6 +175,28 @@ describe("POST /mcp/admin/backfill — input validation", () => {
     // fall through to the public MCP handler.
     expect(res.status).toBe(404);
   });
+
+  it("accepts next-year backfills and year-range fixturesOnly", async () => {
+    const nextYear = new Date().getUTCFullYear() + 1;
+    await env.DB.prepare(
+      "UPDATE sync_lease SET holder = 'other', acquired_at = datetime('now') WHERE id = 1",
+    ).run();
+    try {
+      for (const body of [
+        { competition: "AFLM", season: nextYear },
+        { competition: "AFLM", season: nextYear, fixturesOnly: true },
+        { competitions: ["AFLM"], fromYear: nextYear, toYear: nextYear, fixturesOnly: true },
+      ]) {
+        const res = await worker.fetch(makeRequest(body), authedEnv, stubCtx);
+        // Reaching the 409 lease check proves validation accepted nextYear and fixturesOnly.
+        expect(res.status).toBe(409);
+      }
+    } finally {
+      await env.DB.prepare(
+        "UPDATE sync_lease SET holder = NULL, acquired_at = NULL WHERE id = 1",
+      ).run();
+    }
+  });
 });
 
 it("rejects ambiguous AFLW backfills before acquiring a lease or public marker", async () => {

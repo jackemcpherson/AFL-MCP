@@ -207,6 +207,7 @@ The endpoint returns results for each exact competition-season scope:
         {
             "competition": "AFLW",
             "year": 2024,
+            "seasonKey": "2024",
             "matches": 108,
             "stats": 4536,
             "lineups": 0

@@ -136,11 +136,10 @@ export async function queueRecentStatsRefresh(env: Env, now: Date): Promise<void
  * @param fetchStats - Provider fetch function; injected for captured-fixture tests.
  * @param seasonId - Optional exact season scope for an operator refresh.
  * @param operationId - Persisted operation whose pending matches restrict the fetch.
- * @param holder - Lease owner used to fence explicit PAV replacements.
  * @returns Counts of independently completed fetches and changed statistic rows.
  * @throws If approval, recovery, lease ownership or a database operation fails.
  * @example
- * await refreshDueStats(writer, new Date(), undefined, seasonId, operationId, holder);
+ * await refreshDueStats(writer, new Date(), undefined, seasonId, operationId);
  */
 export async function refreshDueStats(
   env: Env,
@@ -148,7 +147,6 @@ export async function refreshDueStats(
   fetchStats: typeof fetchPlayerStats = fetchPlayerStats,
   seasonId?: number,
   operationId?: string,
-  holder?: string,
 ): Promise<StatsRefreshReport> {
   const due = await env.DB.prepare(`SELECT m.id, m.external_afl_id, m.season_id,
     m.home_team_id, m.away_team_id, h.name AS home_name, a.name AS away_name,
@@ -267,7 +265,7 @@ export async function refreshDueStats(
       .run();
     succeeded++;
   }
-  await rebuildQueuedStatsPav(env, seasonId, holder);
+  await rebuildQueuedStatsPav(env, seasonId);
   return { attempted: due.results.length, succeeded, failed, changedRows };
 }
 
@@ -276,17 +274,12 @@ export async function refreshDueStats(
  *
  * @param env - Bindings under the public write marker.
  * @param seasonId - Optional exact season scope.
- * @param holder - Lease owner for explicit PAV replacement fencing.
  * @returns Resolves after the scoped statistics queue is empty.
  * @throws If replacement fails or bounded work remains. The caller must retain its marker.
  * @example
- * await rebuildQueuedStatsPav(writer, undefined, holder);
+ * await rebuildQueuedStatsPav(writer);
  */
-export async function rebuildQueuedStatsPav(
-  env: Env,
-  seasonId?: number,
-  holder?: string,
-): Promise<void> {
+export async function rebuildQueuedStatsPav(env: Env, seasonId?: number): Promise<void> {
   // Database triggers queue only changed PAV inputs, in the same transaction as the input.
   // A failed replacement leaves the queue intact, even if the match fetch checkpoint committed.
   const pending = await env.DB.prepare(`SELECT s.id, s.season_key, c.code FROM pav_rebuild_queue q
@@ -296,7 +289,7 @@ export async function rebuildQueuedStatsPav(
     .all<{ id: number; season_key: string; code: CompetitionCode }>();
   for (const season of pending.results) {
     if (season.code === "AFLM" || season.code === "AFLW")
-      await calculatePav(env, season.season_key, season.code, holder);
+      await calculatePav(env, season.season_key, season.code);
     await env.DB.prepare("DELETE FROM pav_rebuild_queue WHERE season_id=?1 AND reason='statistics'")
       .bind(season.id)
       .run();

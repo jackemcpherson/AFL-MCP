@@ -4,7 +4,7 @@ import { fetchPlayerStats } from "fitzroy";
 import { runOperation } from "../db/operation";
 import { type Decoder, describeIssue, firstIssue, strictDecoder } from "../lib/decode";
 import { runFitzroy } from "../lib/fitzroy";
-import { normaliseTeam } from "../lib/normalise";
+import { normaliseTeamForMatch } from "../lib/normalise";
 import { booleanDefault } from "../lib/schemas";
 import { logSync } from "../sync/log";
 import type { Env } from "../types";
@@ -16,6 +16,7 @@ export interface BrownlowMatchRecord {
   readonly matchId: number;
   readonly date: string;
   readonly roundType: string;
+  readonly status?: string | null;
   readonly homeTeamId: number;
   readonly homeTeam: string;
   readonly awayTeamId: number;
@@ -107,7 +108,7 @@ export function resolveBrownlowSeason(
     unresolvedPlayer: 0,
     ambiguous: 0,
   };
-  const matchIndex = buildMultiMap(matches.flatMap(matchTeamKeys));
+  const matchIndex = buildMultiMap(matches.flatMap((match) => matchTeamKeys(match, year)));
   const playersByMatchTeam = buildMultiMap(
     players.map((player) => [`${player.matchId}|${player.teamId}`, player] as const),
   );
@@ -121,12 +122,14 @@ export function resolveBrownlowSeason(
 
   const regularTotals = new Map<number, number>();
   for (const match of matches) {
-    if (match.roundType === "Regular") regularTotals.set(match.matchId, 0);
+    if (match.roundType === "Regular" && match.status !== "Cancelled") {
+      regularTotals.set(match.matchId, 0);
+    }
   }
 
   const writes: BrownlowVoteUpdate[] = [];
   let positiveVoteRows = 0;
-  let finalsVoteRows = 0;
+  let invalidMatchVoteRows = 0;
   for (const stat of stats) {
     const votes = stat.brownlowVotes ?? 0;
     if (votes <= 0) continue;
@@ -134,7 +137,7 @@ export function resolveBrownlowSeason(
 
     const matchDate = extractMatchDate(stat.matchId);
     const matchCandidates =
-      matchDate === null ? [] : (matchIndex.get(`${matchDate}|${teamKey(stat.team)}`) ?? []);
+      matchDate === null ? [] : (matchIndex.get(`${matchDate}|${teamKey(stat.team, year)}`) ?? []);
     if (matchCandidates.length === 0) {
       resolution.unresolvedMatch++;
       continue;
@@ -146,13 +149,15 @@ export function resolveBrownlowSeason(
     const match = matchCandidates[0];
     if (!match) continue;
     const teamId =
-      teamKey(match.homeTeam) === teamKey(stat.team) ? match.homeTeamId : match.awayTeamId;
+      teamKey(match.homeTeam, year) === teamKey(stat.team, year)
+        ? match.homeTeamId
+        : match.awayTeamId;
     const candidates = playersByMatchTeam.get(`${match.matchId}|${teamId}`) ?? [];
     const playerId = resolvePlayer(stat, candidates, seasonNames, resolution);
     if (playerId === null) continue;
 
-    if (match.roundType !== "Regular") {
-      finalsVoteRows++;
+    if (match.roundType !== "Regular" || match.status === "Cancelled") {
+      invalidMatchVoteRows++;
     } else {
       regularTotals.set(match.matchId, (regularTotals.get(match.matchId) ?? 0) + votes);
     }
@@ -172,7 +177,7 @@ export function resolveBrownlowSeason(
     resolution.unresolvedMatch === 0 &&
     resolution.unresolvedPlayer === 0 &&
     resolution.ambiguous === 0 &&
-    finalsVoteRows === 0 &&
+    invalidMatchVoteRows === 0 &&
     regularMatchTotals.six > 0 &&
     regularMatchTotals.zero === 0 &&
     regularMatchTotals.other === 0;
@@ -333,7 +338,7 @@ async function loadSeasonRecords(
 ): Promise<[BrownlowMatchRecord[], BrownlowPlayerRecord[]]> {
   return Promise.all([
     env.DB.prepare(
-      `SELECT m.id AS matchId, m.date, m.round_type AS roundType,
+      `SELECT m.id AS matchId, m.date, m.round_type AS roundType, m.status,
               ht.id AS homeTeamId, ht.name AS homeTeam,
               at.id AS awayTeamId, at.name AS awayTeam
        FROM matches m
@@ -438,10 +443,11 @@ function resolvePlayer(
 
 function matchTeamKeys(
   match: BrownlowMatchRecord,
+  year: number,
 ): readonly (readonly [string, BrownlowMatchRecord])[] {
   return [
-    [`${match.date}|${teamKey(match.homeTeam)}`, match],
-    [`${match.date}|${teamKey(match.awayTeam)}`, match],
+    [`${match.date}|${teamKey(match.homeTeam, year)}`, match],
+    [`${match.date}|${teamKey(match.awayTeam, year)}`, match],
   ];
 }
 
@@ -455,8 +461,8 @@ function buildMultiMap<K, V>(entries: readonly (readonly [K, V])[]): Map<K, V[]>
   return map;
 }
 
-function teamKey(team: string): string {
-  return normaliseTeam(team).toLocaleLowerCase();
+function teamKey(team: string, year: number): string {
+  return normaliseTeamForMatch(team, "AFLM", year).toLocaleLowerCase();
 }
 
 function exactNameKey(givenName: string, surname: string): string {

@@ -51,7 +51,6 @@ function observedSchemaEnv(): Env {
     null,
     { failures: 0, unresolved: 0, overdue: 0 },
     { revision: 0, in_progress: 0 },
-    { revision: 0, in_progress: 0 },
   ];
   return testEnv({ DB: scriptedD1(rows).db });
 }
@@ -173,7 +172,7 @@ describe("handleMcpRequest", () => {
     expect(json.result?.capabilities?.tools).toBeDefined();
   });
 
-  it("handles tools/list and returns all three tools", async () => {
+  it("handles tools/list and returns both tools", async () => {
     const res = await handleMcpRequest(
       makeRequest({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
       stubEnv,

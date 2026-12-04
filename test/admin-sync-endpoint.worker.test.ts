@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { testCtx } from "#test/fixtures";
+import { requestUrl, testCtx } from "#test/fixtures";
 import worker from "../src/index";
 import type { Env } from "../src/types";
 
@@ -35,28 +35,60 @@ describe("POST /mcp/admin/sync — authentication", () => {
 
 describe("POST /mcp/admin/sync — response shape", () => {
   afterEach(async () => {
+    vi.unstubAllGlobals();
     // Reset the sync lease so other tests start with a clean slate.
     await env.DB.prepare(
       "UPDATE sync_lease SET holder = NULL, acquired_at = NULL WHERE id = 1",
     ).run();
   });
 
-  it("returns 200 with a results array (regression: pre-fix returned no results key)", async () => {
-    // Pre-acquire the sync lease so sync() short-circuits without making
-    // any outbound network requests. Migration 0012 inserts the row with
-    // holder=NULL; this UPDATE holds it so acquireSyncLease() inside
-    // sync() sees changes=0 and returns [] immediately.
+  it("returns 409 OPERATION_BUSY without logging sync:lease when another operation holds the lease", async () => {
     await env.DB.prepare(
       "UPDATE sync_lease SET holder = 'test', acquired_at = datetime('now') WHERE id = 1",
     ).run();
 
     const res = await worker.fetch(makeRequest(), authedEnv, stubCtx);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: "operation lease held",
+      code: "OPERATION_BUSY",
+      busy: true,
+    });
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM sync_log WHERE type = 'sync:lease'").first(),
+    ).toEqual({ n: 0 });
+  });
+
+  it("returns 200 with a results array when the lease is free", async () => {
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = requestUrl(input);
+      if (url.endsWith("/WMCTok")) return Response.json({ token: "test-token" });
+      if (url.includes("/compseasons?")) {
+        const compId = Number(/\/competitions\/(\d+)\//.exec(url)?.[1] ?? 1);
+        return Response.json({ compSeasons: [{ id: 80 + compId, name: "2026 Season" }] });
+      }
+      if (url.includes("/rounds?"))
+        return Response.json({
+          rounds: [
+            {
+              id: 1,
+              providerId: "TEST-R1",
+              name: "Round 1",
+              roundNumber: 1,
+              utcStartTime: "2026-03-19T08:30:00Z",
+            },
+          ],
+        });
+      if (url.includes("/matchItems/round/")) return Response.json({ items: [] });
+      return new Response("unexpected", { status: 404 });
+    });
+
+    const res = await worker.fetch(makeRequest(), authedEnv, stubCtx);
     expect(res.status).toBe(200);
     const body = await res.json<{ status: string; results: unknown }>();
     expect(body.status).toBe("ok");
-    // Regression guard: the pre-fix code returned { status: "ok" } with
-    // no results key, so Array.isArray(undefined) would have been false.
     expect(Array.isArray(body.results)).toBe(true);
+    expect(body.results).toHaveLength(4);
   });
 });
 

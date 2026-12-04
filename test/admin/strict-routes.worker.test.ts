@@ -193,6 +193,9 @@ describe("admin contract shapes", () => {
     ).run();
     try {
       for (const [path, body] of [
+        ["sync", {}],
+        ["backfill", { competition: "AFLM", season: 2026 }],
+        ["backfill", { competitions: ["AFLM"], fromYear: 2026, toYear: 2026 }],
         ["refresh-statistics", { competition: "AFLM", season: 2026, operationId: OPERATION_ID }],
         ["reconcile-bears", {}],
         ["backfill-brownlow", { fromYear: 2025, toYear: 2025 }],

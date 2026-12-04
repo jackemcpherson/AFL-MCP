@@ -9,6 +9,7 @@ import {
 import { refreshActiveCoaches } from "../admin/coaching";
 import { runOperation } from "../db/operation";
 import { seasonKey } from "../db/seasons";
+import { DAY_MS } from "../lib/backoff";
 import { describeError, logError, type MessageFields, type TaggedErrorBase } from "../lib/errors";
 import { type FitzroyOutcome, runFitzroy } from "../lib/fitzroy";
 import { playedMatch, unsettledMatch } from "../lib/match-state";
@@ -38,7 +39,6 @@ import {
 const FORWARD_DAYS = 3;
 const BACKWARD_DAYS = 1;
 const SOURCE = "afl-api" as const;
-const DAY_MS = 24 * 60 * 60 * 1000;
 /** `sync_log` rows older than this are purged on hourly ticks. */
 const SYNC_LOG_RETENTION_DAYS = 90;
 
@@ -100,6 +100,8 @@ export interface SyncOptions {
   readonly skipShouldRunNow?: boolean;
   /** The tick's instant. The cron passes its scheduled time; defaults to the current time. */
   readonly now?: Date;
+  /** Called when another operation already holds the lease; omits the cron `sync:lease` log. */
+  readonly onBusy?: () => void;
 }
 
 /**
@@ -130,7 +132,11 @@ export async function sync(
   // Cron ticks and admin syncs share one lease, so overlapping runs cannot
   // double-fetch upstream data or interleave PAV recalcs (COR-11).
   const skipped = async (): Promise<BackfillResult[]> => {
-    await logSync(env, "sync:lease", 0, "skipped: another sync holds the lease");
+    if (options?.onBusy) {
+      options.onBusy();
+    } else {
+      await logSync(env, "sync:lease", 0, "skipped: another sync holds the lease");
+    }
     return [];
   };
   return runOperation(env, skipped, async (operation) => {
@@ -213,7 +219,7 @@ export async function sync(
     // Fixture score/status changes also invalidate PAV on five-minute ticks.
     // An hourly tick already drained the queue inside refreshDueStats, after
     // every fixture write; nothing since then queues PAV.
-    if (!hourly) await rebuildQueuedStatsPav(writer, undefined, operation.holder);
+    if (!hourly) await rebuildQueuedStatsPav(writer);
     return results;
   });
 }
@@ -351,9 +357,8 @@ export function syncIdentity(
  */
 export async function shouldRunNow(now: Date, env: Env): Promise<boolean> {
   if (isHourlyTick(now)) return true;
-  const dayMs = 24 * 60 * 60 * 1000;
-  const from = toIsoDate(new Date(now.getTime() - BACKWARD_DAYS * dayMs));
-  const to = toIsoDate(new Date(now.getTime() + FORWARD_DAYS * dayMs));
+  const from = toIsoDate(new Date(now.getTime() - BACKWARD_DAYS * DAY_MS));
+  const to = toIsoDate(new Date(now.getTime() + FORWARD_DAYS * DAY_MS));
   const row = await env.DB.prepare("SELECT 1 FROM matches WHERE date BETWEEN ?1 AND ?2 LIMIT 1")
     .bind(from, to)
     .first();
@@ -630,9 +635,7 @@ async function syncCompetition(
 
 function rangeInclusive(from: number, to: number): number[] {
   const out: number[] = [];
-  const lo = Math.min(from, to);
-  const hi = Math.max(from, to);
-  for (let y = lo; y <= hi; y++) out.push(y);
+  for (let y = from; y <= to; y++) out.push(y);
   return out;
 }
 

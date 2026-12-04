@@ -268,8 +268,6 @@ function pavFingerprint(rows: readonly PavRow[]): string {
  * @param env - Worker env with the D1 binding.
  * @param selector - Season year or season key.
  * @param competition - PAV-supported competition (AFLM or AFLW).
- * @param _holder - Unused. The writer bindings already fence the batch;
- *   kept so existing callers compile.
  * @returns Number of calculated rows, whether or not they were rewritten.
  * @throws if `year` is below the competition's `MIN_PAV_YEAR_BY_COMPETITION` floor.
  */
@@ -277,7 +275,6 @@ export async function calculatePav(
   env: Env,
   selector: number | string,
   competition: PavCompetition,
-  _holder?: string,
 ): Promise<number> {
   const year = Number(String(selector).slice(0, 4));
   const minYear = MIN_PAV_YEAR_BY_COMPETITION[competition];

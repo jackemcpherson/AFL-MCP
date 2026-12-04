@@ -180,6 +180,7 @@ export function truncateResult(value: JsonValue, maxChars: number): JsonValue {
   const box = { root: value };
   const state: CutState = { arrays: new WeakMap(), strings: new WeakMap() };
   let total = serializedLength(box.root);
+  const originalLength = total;
   for (let pass = 0; pass < MAX_PASSES && total > maxChars; pass += 1) {
     const candidates: Candidate[] = [];
     const compact = collect(box, "root", box.root, state, candidates);
@@ -194,5 +195,5 @@ export function truncateResult(value: JsonValue, maxChars: number): JsonValue {
     total = serializedLength(box.root);
   }
   if (total <= maxChars) return box.root;
-  return `${MARKER}: the result has ${serializedLength(value)} characters, over the ${maxChars}-character limit, and no array or string to shorten. ${NARROW} ---`;
+  return `${MARKER}: the result has ${originalLength} characters, over the ${maxChars}-character limit, and no array or string to shorten. ${NARROW} ---`;
 }

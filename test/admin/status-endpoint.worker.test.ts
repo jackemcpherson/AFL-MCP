@@ -147,6 +147,7 @@ describe("GET /mcp/admin/status", () => {
       ["sync:AFLM:lineups", "fetchLineup failed: player-secret"],
       ["sync:AFLW:stats", "fetchPlayerStats failed: match-secret"],
       ["sync:VFL:stats", "partial season stats: raw-secret"],
+      ["sync:stats-refresh", "2 match fetches failed; retries persisted"],
       ["sync:stats:unmapped-team", "unmapped team raw-secret"],
       ["sync:AFLM:stats", "unrelated raw-secret"],
     ] as const;
@@ -167,10 +168,19 @@ describe("GET /mcp/admin/status", () => {
     expect(body.degradation).toEqual({
       windowHours: 24,
       partialLineupEvents: 1,
-      partialStatsEvents: 2,
+      partialStatsEvents: 3,
       unmappedTeamEvents: 1,
     });
     expect(JSON.stringify(body)).not.toContain("secret");
+  });
+
+  it("reports coaching assignments for the latest started AFLM season in the off-season", async () => {
+    await seedIntegrityViolations();
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    // January 2027: 2027 has not started yet, so 2026 remains the active AFLM season.
+    const body = await getAdminStatus(authedEnv, new Date("2027-01-15T06:00:00.000Z"));
+    expect(body.coaching.currentSeasonExpectedAssignments).toBe(2);
+    expect(body.coaching.currentSeasonObservedAssignments).toBe(0);
   });
 
   it("uses exactly fourteen fixed statements", async () => {

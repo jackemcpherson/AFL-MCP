@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { ANALYTICS_COLUMNS } from "../../../src/mcp/tools/coverage";
 import { getSchemaInfo } from "../../../src/mcp/tools/schema";
 
 /**
@@ -92,6 +93,23 @@ describe("schema tool vs live D1 schema", () => {
           ).toBe(true);
         }
       }
+    }
+  });
+
+  it("keeps ANALYTICS_COLUMNS aligned with every live analytics table and column", async () => {
+    const tables = await env.DB.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\'",
+    ).all<{ name: string }>();
+    const analyticsTables = tables.results
+      .map((row) => row.name)
+      .filter((name) => !INTERNAL_TABLES.has(name));
+
+    expect(Object.keys(ANALYTICS_COLUMNS).sort()).toEqual([...analyticsTables].sort());
+    for (const [table, declared] of Object.entries(ANALYTICS_COLUMNS)) {
+      const columns = await env.DB.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
+      expect([...declared].sort(), `ANALYTICS_COLUMNS.${table} drifted from live schema`).toEqual(
+        columns.results.map((c) => c.name).sort(),
+      );
     }
   });
 });

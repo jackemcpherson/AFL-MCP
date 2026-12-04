@@ -1,6 +1,6 @@
 {
   "name": "afl-mcp",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "private": true,
   "imports": {
     "#test/*": "./test/support/*.ts"
@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "effect": "4.1.6",
-    "fitzroy": "7.0.1"
+    "fitzroy": "7.1.0"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "0.23.0",

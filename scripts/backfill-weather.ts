@@ -24,15 +24,15 @@
  *                    competition/season, value-range sanity, and a 30-row
  *                    fresh-API spot-check.
  *
- * Eligibility: completed matches (status 'Complete', or legacy NULL status
- * with points) that have no observed row and whose canonical venue has
- * coordinates — the NULL-geodata exclusion subsumes the 'To Be Confirmed'
- * placeholder venue (17748). Coordinates resolve through
- * venues.canonical_venue_id.
+ * Eligibility: played matches (`status = 'Complete'`) that have no observed row
+ * and whose canonical venue has coordinates — the NULL-geodata exclusion
+ * subsumes the 'To Be Confirmed' placeholder venue (17748). Coordinates resolve
+ * through venues.canonical_venue_id.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Predicate, Schema } from "effect";
+import { playedMatch } from "../src/lib/match-state";
 import {
   aggregateWeatherWindow,
   decodeOpenMeteoPayload,
@@ -48,8 +48,8 @@ import {
 } from "../src/weather/openmeteo";
 import { queryD1, writeBatchedSQL } from "./lib/d1";
 
-const SQL_DIR = join(__dirname, "..", "data", "sql-weather");
-const CACHE_DIR = join(__dirname, "..", "data", "weather-cache");
+const SQL_DIR = join(import.meta.dirname, "..", "data", "sql-weather");
+const CACHE_DIR = join(import.meta.dirname, "..", "data", "weather-cache");
 mkdirSync(SQL_DIR, { recursive: true });
 mkdirSync(CACHE_DIR, { recursive: true });
 
@@ -88,7 +88,7 @@ const ELIGIBILITY_SELECT = `
   JOIN venues v ON v.id = m.venue_id
   JOIN venues cv ON cv.id = COALESCE(v.canonical_venue_id, v.id)
   LEFT JOIN match_weather w ON w.match_id = m.id AND w.kind = 'observed'
-  WHERE (m.status = 'Complete' OR (m.status IS NULL AND m.home_points IS NOT NULL))
+  WHERE ${playedMatch("m")}
     AND w.match_id IS NULL
     AND cv.latitude IS NOT NULL AND cv.longitude IS NOT NULL`;
 
@@ -235,7 +235,7 @@ function verifyCoverage(): void {
      JOIN venues v ON v.id = m.venue_id
      JOIN venues cv ON cv.id = COALESCE(v.canonical_venue_id, v.id)
      LEFT JOIN match_weather w ON w.match_id = m.id AND w.kind = 'observed'
-     WHERE (m.status = 'Complete' OR (m.status IS NULL AND m.home_points IS NOT NULL))
+     WHERE ${playedMatch("m")}
        AND cv.latitude IS NOT NULL AND cv.longitude IS NOT NULL
      GROUP BY c.code, s.year
      ORDER BY c.code, s.year`,

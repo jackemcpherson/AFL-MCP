@@ -1,7 +1,7 @@
 # AFL Data Remediation
 
-Version 4 uses explicit competition seasons and coverage contract v4. Fitzroy
-6 supplies the matching selectors. Ordinary seasons accept a year or year
+AFL-MCP uses explicit competition seasons and coverage contract v4. Fitzroy 7
+supplies the matching selectors. Ordinary seasons accept a year or year
 string. AFLW's two 2022 seasons require `2022-S6` or `2022-S7`. An ambiguous
 AFLW `2022` request returns an error listing those selectors.
 

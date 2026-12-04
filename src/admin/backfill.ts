@@ -16,12 +16,14 @@ import { booleanDefault, SeasonSelectorSchema } from "../lib/schemas";
 
 /** Shape of POST /mcp/admin/backfill bodies. Range clamps live with the route. */
 export const BackfillRequestSchema: Schema.Struct<{
+  readonly fixturesOnly: Schema.withDecodingDefaultKey<Schema.Boolean, never>;
   readonly resume: Schema.withDecodingDefaultKey<Schema.Boolean, never>;
   readonly competitions: Schema.$Array<typeof CompetitionCodeSchema>;
   readonly fromYear: Schema.Int;
   readonly toYear: Schema.Int;
   readonly skipShouldRunNow: Schema.optionalKey<Schema.Boolean>;
 }> = Schema.Struct({
+  fixturesOnly: booleanDefault(false),
   resume: booleanDefault(false),
   competitions: Schema.Array(CompetitionCodeSchema).check(Schema.isMinLength(1)),
   fromYear: Schema.Int,

@@ -33,6 +33,7 @@ data/weather-cache/
 
 # Agent tooling
 .codex/
+.rumdl_cache/
 HANDOFF.md
 
 # Python verification caches
