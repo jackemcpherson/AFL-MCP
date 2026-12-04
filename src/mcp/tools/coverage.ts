@@ -247,7 +247,6 @@ export const ANALYTICS_COLUMNS: Readonly<Record<TableName, readonly string[]>> =
   matches: MATCH_COLUMNS,
   player_match_stats: STAT_COLUMNS,
   player_season_pav: [
-    "*",
     "id",
     "player_id",
     "season_id",
@@ -258,7 +257,6 @@ export const ANALYTICS_COLUMNS: Readonly<Record<TableName, readonly string[]>> =
     "total_pav",
   ],
   match_lineups: [
-    "*",
     "id",
     "match_id",
     "player_id",
@@ -790,22 +788,19 @@ function coachingApplies(competition: CoverageCompetition, year: number): boolea
  * @param env - Worker bindings.
  * @param seasonId - Stored season id.
  * @param year - Season year, which keys the coaching import tables.
- * @returns Four statements, decoded by {@link readCoachingObservation}.
+ * @returns Five statements, decoded by {@link readCoachingObservation}.
  */
 function coachingStatements(env: Env, seasonId: number, year: number): D1PreparedStatement[] {
   return [
     env.DB.prepare(
       `SELECT
-       2 * COUNT(DISTINCT CASE WHEN ${PLAYED} THEN m.id END) AS expected_assignments,
-       COUNT(DISTINCT CASE WHEN ${PLAYED}
-         THEN CAST(mc.match_id AS TEXT) || ':' || CAST(mc.team_id AS TEXT) END) AS observed_assignments,
-       COUNT(DISTINCT CASE WHEN ${PLAYED}
-         THEN CASE WHEN home_coach.match_id IS NOT NULL AND away_coach.match_id IS NOT NULL THEN m.id END END) AS matches_with_both_coaches
+       2 * COUNT(*) AS expected_assignments,
+       COUNT(home_coach.match_id) + COUNT(away_coach.match_id) AS observed_assignments,
+       COUNT(CASE WHEN home_coach.match_id IS NOT NULL AND away_coach.match_id IS NOT NULL THEN 1 END) AS matches_with_both_coaches
      FROM matches m
-     LEFT JOIN match_coaches mc ON mc.match_id = m.id AND mc.team_id IN (m.home_team_id, m.away_team_id)
      LEFT JOIN match_coaches home_coach ON home_coach.match_id = m.id AND home_coach.team_id = m.home_team_id
      LEFT JOIN match_coaches away_coach ON away_coach.match_id = m.id AND away_coach.team_id = m.away_team_id
-     WHERE m.season_id = ?1`,
+     WHERE m.season_id = ?1 AND ${PLAYED}`,
     ).bind(seasonId),
     env.DB.prepare(SEASON_UNRESOLVED_COACH_JOINS_SQL).bind(year),
     env.DB.prepare(SEASON_COACHING_CONFLICTS_SQL).bind(year),

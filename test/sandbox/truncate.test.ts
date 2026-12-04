@@ -89,6 +89,16 @@ describe("truncateResult", () => {
     );
   });
 
+  it("reports the pre-truncation character count when partial cuts cannot fit the cap", () => {
+    const hybrid = {
+      ...Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`k${i}`, i])),
+      items: [1, 2, 3, 4, 5],
+    };
+    const before = serializedLength(hybrid);
+    const out = truncateResult(hybrid, 500);
+    expect(out).toContain(`the result has ${before} characters, over the 500-character limit`);
+  });
+
   it("always yields JSON within the cap", () => {
     const shapes: JsonValue[] = [
       rows(5_000),

@@ -75,9 +75,10 @@ describe("GET /mcp/health (OPS-02)", () => {
     expect(body.status).toBe("ok");
   });
 
-  it("does not treat Brownlow operation logs as cron freshness", async () => {
+  it("does not treat Brownlow or audit logs as cron freshness", async () => {
     await seedSyncLog(new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(), null);
     await seedSyncLog(new Date().toISOString(), null, "admin:brownlow-backfill");
+    await seedSyncLog(new Date().toISOString(), null, "audit:season:1");
     const res = await getHealth();
     expect(res.status).toBe(503);
     const body = await res.json<{ stale: boolean }>();

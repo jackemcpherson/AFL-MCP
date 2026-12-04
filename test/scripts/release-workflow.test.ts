@@ -32,7 +32,7 @@ interface RunResult {
   readonly output: string;
 }
 
-function run(tag: string, ref = "refs/heads/main"): RunResult {
+function run(tag: string, ref = "refs/heads/main", eventName = "workflow_dispatch"): RunResult {
   const output = join(directory, "output");
   writeFileSync(output, "");
   const result = spawnSync("bash", [script], {
@@ -40,8 +40,10 @@ function run(tag: string, ref = "refs/heads/main"): RunResult {
     encoding: "utf8",
     env: {
       ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
       RELEASE_TAG: tag,
-      GITHUB_EVENT_NAME: "workflow_dispatch",
+      GITHUB_EVENT_NAME: eventName,
       GITHUB_REF: ref,
       GITHUB_OUTPUT: output,
     },
@@ -86,5 +88,14 @@ describe("release revision resolution", () => {
   });
   it("rejects dispatch from an unreviewed branch", () => {
     expect(run("v5.0.0", "refs/heads/feature").status).not.toBe(0);
+  });
+  it("resolves a tag-push event when GITHUB_REF matches RELEASE_TAG", () => {
+    expect(run("v5.0.0", "refs/tags/v5.0.0", "push")).toEqual({
+      status: 0,
+      output: `sha=${tagSha}\ntag=v5.0.0\n`,
+    });
+  });
+  it("rejects a tag-push event when GITHUB_REF does not match RELEASE_TAG", () => {
+    expect(run("v5.0.0", "refs/tags/v6.0.0", "push").status).not.toBe(0);
   });
 });

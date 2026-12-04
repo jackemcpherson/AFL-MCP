@@ -9,7 +9,6 @@ class ProviderDown extends Schema.TaggedError<ProviderDown>()("ProviderDown", {
   message: Schema.String,
 }) {}
 
-const COMPSEASONS = "https://aflapi.afl.com.au/afl/v2/competitions/1/compseasons?pageSize=100";
 const TOKEN = "https://api.afl.com.au/cfs/afl/WMCTok";
 
 // The adapter keeps one runtime, and so one cached AFL API token, per module
@@ -144,34 +143,5 @@ describe("runFitzroy", () => {
     });
     await adapter.runFitzroy(AflApi.use((api) => api.fetchRoundMatchItems("CD_R202601401")));
     expect(tokenRequests).toBe(1);
-  });
-});
-
-describe("runFitzroyOrThrow", () => {
-  it("returns the data of a successful call", async () => {
-    vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
-      requestUrl(input) === COMPSEASONS
-        ? compseasons("2026 Toyota AFL Premiership")
-        : new Response(null, { status: 404 }),
-    );
-    await expect(adapter.runFitzroyOrThrow(fetchSeasons("AFLM"))).resolves.toMatchObject([
-      { seasonKey: "2026", year: 2026 },
-    ]);
-  });
-
-  it("throws the tagged failure", async () => {
-    await expect(
-      adapter.runFitzroyOrThrow(Effect.fail(new ProviderDown({ message: "down" }))),
-    ).rejects.toBeInstanceOf(ProviderDown);
-  });
-
-  it("throws a fitzroy HTTP failure with the v6 message", async () => {
-    vi.stubGlobal(
-      "fetch",
-      async () => new Response("missing", { status: 404, statusText: "Not Found" }),
-    );
-    await expect(adapter.runFitzroyOrThrow(fetchSeasons("AFLM"))).rejects.toThrow(
-      "Request failed: 404 Not Found",
-    );
   });
 });

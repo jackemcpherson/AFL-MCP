@@ -889,7 +889,6 @@ CREATE TABLE match_stats_refresh (
   attempted_at TEXT,
   succeeded_at TEXT,
   next_retry_at TEXT,
-  provider_updated_at TEXT,
   failures INTEGER NOT NULL DEFAULT 0,
   participant_count INTEGER,
   diagnostic TEXT,
@@ -1089,6 +1088,7 @@ ON CONFLICT(name) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.lo
 UPDATE venues SET canonical_venue_id=id WHERE name='Windsor Park';
 UPDATE venues SET canonical_venue_id=(SELECT id FROM venues WHERE name='Windsor Park')
 WHERE name='Windsor Park Oval';
+UPDATE venues SET roof='none' WHERE name='Windsor Park' AND roof IS NULL;
 
 CREATE TRIGGER public_input_matches_context_update AFTER UPDATE OF venue_id,kickoff_at ON matches
 WHEN OLD.venue_id IS NOT NEW.venue_id OR OLD.kickoff_at IS NOT NEW.kickoff_at
@@ -1122,7 +1122,7 @@ END;
 
 
 CREATE TRIGGER pav_matches_insert AFTER INSERT ON matches
-WHEN NEW.status='Complete' OR NEW.status IS NULL
+WHEN NEW.status = 'Complete'
 BEGIN
   INSERT INTO pav_rebuild_queue(season_id,reason)
   SELECT s.id,'statistics' FROM seasons s JOIN competitions c ON c.id=s.competition_id

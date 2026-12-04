@@ -22,7 +22,6 @@ function observationEnv() {
     { provider_matches: 4, observed_at: "2026-10-04T00:00:00Z" },
     { failures: 1, unresolved: 2, overdue: 1 },
     { revision: 10, in_progress: 0 },
-    { revision: 10, in_progress: 0 },
   ];
   const { db, calls } = scriptedD1(rows);
   return { env: testEnv({ DB: db }), calls };

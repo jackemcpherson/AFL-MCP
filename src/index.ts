@@ -21,15 +21,16 @@ import { getAdminStatus } from "./admin/status";
 import { decodeWeatherRefreshRequest, refreshWeather } from "./admin/weather-refresh";
 import { decodeWeatherRetryRequest, retryWeather } from "./admin/weather-retry";
 import { SeasonSelectionError, seasonKey } from "./db/seasons";
-import { COMPETITION_CODES } from "./lib/competitions";
+import { COMPETITION_CODES, type CompetitionCode } from "./lib/competitions";
 import { type Decoder, decodeRow, describeIssue } from "./lib/decode";
 import { boundedErrorText, logError } from "./lib/errors";
 import { toSeasonSelector } from "./lib/schemas";
 import { playedMatch } from "./lib/match-state";
+import { toMelbourneDate } from "./lib/time";
 import { handleMcpRequest } from "./mcp/protocol";
 import { decodeSyncRequest } from "./mcp/validation";
 import { auditNextSeason } from "./sync/audit";
-import { isHourlyTick, sync } from "./sync/sync";
+import { isHourlyTick, sync, type SyncOptions } from "./sync/sync";
 import type { Env } from "./types";
 
 /** Earliest season in the historical record. */
@@ -66,13 +67,14 @@ export default {
           );
         }
       }
+      const nowMs = Date.now();
       const [freshness, lastSyncRow, lastCriticalRow] = await Promise.all([
         env.DB.prepare(
           `SELECT MAX(m.date) as latest_match FROM matches m WHERE ${playedMatch("m")}`,
         ).first(),
         env.DB.prepare(
-          `SELECT timestamp, type, rows_affected, error FROM sync_log
-           WHERE type != 'admin:brownlow-backfill'
+          `SELECT timestamp FROM sync_log
+           WHERE type >= 'sync:' AND type < 'sync;'
            ORDER BY id DESC LIMIT 1`,
         ).first(),
         // Sub-task rows (sync:*:lineups, sync:*:stats) record routine
@@ -80,7 +82,7 @@ export default {
         // must not page. A successful retry clears only its own competition
         // failure. Fatal errors still require the existing expiry window.
         env.DB.prepare(
-          `SELECT failure.timestamp, failure.type, failure.error FROM sync_log failure
+          `SELECT failure.timestamp FROM sync_log failure
            WHERE failure.error IS NOT NULL AND failure.timestamp >= ?
              AND (failure.type = 'sync:fatal' OR failure.type IN ('sync:AFLM','sync:AFLW','sync:VFL','sync:VFLW'))
              AND NOT EXISTS (
@@ -90,7 +92,7 @@ export default {
              )
            ORDER BY failure.id DESC LIMIT 1`,
         )
-          .bind(new Date(Date.now() - SYNC_STALE_AFTER_MS).toISOString())
+          .bind(new Date(nowMs - SYNC_STALE_AFTER_MS).toISOString())
           .first(),
       ]);
       // The cadence gate always lets the hourly tick through and every
@@ -98,14 +100,14 @@ export default {
       // cron itself is broken. Returning 503 lets any dumb uptime monitor
       // alert on status code alone (OPS-02).
       const lastTimestamp = decodeRow(lastSyncRow, SyncLogTimestampSchema)?.timestamp ?? null;
-      const ageMs = lastTimestamp === null ? null : Date.now() - Date.parse(lastTimestamp);
+      const ageMs = lastTimestamp === null ? null : nowMs - Date.parse(lastTimestamp);
       const isStale = ageMs === null || Number.isNaN(ageMs) || ageMs > SYNC_STALE_AFTER_MS;
       const criticalTimestamp = decodeRow(lastCriticalRow, SyncLogTimestampSchema)?.timestamp;
       const criticalTs = criticalTimestamp === undefined ? null : Date.parse(criticalTimestamp);
       const hasRecentCriticalError =
         criticalTs !== null &&
         !Number.isNaN(criticalTs) &&
-        Date.now() - criticalTs <= SYNC_STALE_AFTER_MS;
+        nowMs - criticalTs <= SYNC_STALE_AFTER_MS;
       const isHealthy = !isStale && !hasRecentCriticalError;
       return Response.json(
         {
@@ -120,7 +122,7 @@ export default {
     }
 
     if (path.startsWith("/mcp/admin/")) {
-      const denied = requireAdmin(request, env);
+      const denied = await requireAdmin(request, env);
       if (denied) {
         return denied;
       }
@@ -210,26 +212,30 @@ function adminErrorResponse(path: string, error: unknown): Response {
  *
  * @returns A denial response, or null when the request is authorised.
  */
-function requireAdmin(request: Request, env: Env): Response | null {
+async function requireAdmin(request: Request, env: Env): Promise<Response | null> {
   if (!env.ADMIN_TOKEN) {
     return Response.json({ error: "admin endpoints are not configured" }, { status: 503 });
   }
   const auth = request.headers.get("authorization") ?? "";
-  const provided = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length) : "";
-  if (!timingSafeEqual(provided, env.ADMIN_TOKEN)) {
+  if (!auth.startsWith("Bearer ")) {
+    return Response.json({ error: "unauthorized" }, { status: 401 });
+  }
+  const provided = auth.slice("Bearer ".length);
+  if (!(await timingSafeEqual(provided, env.ADMIN_TOKEN))) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
   return null;
 }
 
-/** Constant-time string comparison so token checks don't leak match length/prefix. */
-function timingSafeEqual(a: string, b: string): boolean {
+/** Constant-time string comparison via SHA-256 digests so token checks never leak length or prefix. */
+async function timingSafeEqual(a: string, b: string): Promise<boolean> {
   const encoder = new TextEncoder();
-  const aBytes = encoder.encode(a);
-  const bBytes = encoder.encode(b);
-  if (aBytes.length !== bBytes.length) {
-    return false;
-  }
+  const [aDigest, bDigest] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(a)),
+    crypto.subtle.digest("SHA-256", encoder.encode(b)),
+  ]);
+  const aBytes = new Uint8Array(aDigest);
+  const bBytes = new Uint8Array(bDigest);
   let diff = 0;
   for (let i = 0; i < aBytes.length; i++) {
     diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
@@ -266,6 +272,25 @@ function leaseBusy(): Response {
     { error: "operation lease held", code: "OPERATION_BUSY", busy: true },
     { status: 409 },
   );
+}
+
+/**
+ * Run {@link sync} for an admin route, mapping lease contention to 409
+ * {@link leaseBusy} instead of the cron's silent skip.
+ */
+async function runAdminSync(
+  env: Env,
+  competitions: readonly CompetitionCode[],
+  options: Omit<SyncOptions, "onBusy">,
+): Promise<Response> {
+  const state = { busy: false };
+  const results = await sync(env, competitions, {
+    ...options,
+    onBusy: () => {
+      state.busy = true;
+    },
+  });
+  return state.busy ? leaseBusy() : Response.json({ status: "ok", results });
 }
 
 /**
@@ -397,11 +422,10 @@ async function handleAdmin(path: string, request: Request, env: Env): Promise<Re
     }
     const parsed = decodeSyncRequest(raw);
     if (Result.isFailure(parsed)) return invalidRequest(describeIssue(parsed.failure));
-    const results = await sync(env, COMPETITION_CODES, {
+    return runAdminSync(env, COMPETITION_CODES, {
       skipShouldRunNow: true,
       resume: parsed.success.resume,
     });
-    return Response.json({ status: "ok", results });
   }
 
   if (path === "/mcp/admin/backfill" && request.method === "POST") {
@@ -412,20 +436,21 @@ async function handleAdmin(path: string, request: Request, env: Env): Promise<Re
       return invalidRequest("invalid JSON body");
     }
 
+    const maxBackfillYear = Number(toMelbourneDate(new Date()).slice(0, 4)) + 1;
+
     if (Result.isSuccess(decodeSeasonPresence(raw))) {
       const exact = decodeExactSeasonBackfillRequest(raw);
       if (Result.isFailure(exact)) return invalidRequest(describeIssue(exact.failure));
       const key = seasonKey(exact.success.competition, exact.success.season);
       const year = Number(key.slice(0, 4));
-      if (year < MIN_BACKFILL_YEAR || year > new Date().getUTCFullYear())
-        return invalidRequest("season is outside the historical backfill range");
-      const results = await sync(env, [exact.success.competition], {
+      if (year < MIN_BACKFILL_YEAR || year > maxBackfillYear)
+        return invalidRequest("season is outside the backfill range");
+      return runAdminSync(env, [exact.success.competition], {
         season: toSeasonSelector(exact.success.season),
         fixturesOnly: exact.success.fixturesOnly,
         skipShouldRunNow: exact.success.skipShouldRunNow,
         resume: exact.success.resume,
       });
-      return Response.json({ status: "ok", results });
     }
 
     const parsed = decodeBackfillRequest(raw);
@@ -437,6 +462,7 @@ async function handleAdmin(path: string, request: Request, env: Env): Promise<Re
       body.toYear,
       MIN_BACKFILL_YEAR,
       MAX_BACKFILL_YEARS,
+      maxBackfillYear,
     );
     if (rangeError !== null) return invalidRequest(rangeError);
 
@@ -449,13 +475,13 @@ async function handleAdmin(path: string, request: Request, env: Env): Promise<Re
         validSelectors: ["2022-S6", "2022-S7"],
       });
 
-    const results = await sync(env, body.competitions, {
+    return runAdminSync(env, body.competitions, {
       fromYear: body.fromYear,
       toYear: body.toYear,
+      fixturesOnly: body.fixturesOnly,
       skipShouldRunNow: body.skipShouldRunNow ?? true,
       resume: body.resume,
     });
-    return Response.json({ status: "ok", results });
   }
 
   return Response.json({ error: "not found" }, { status: 404 });
@@ -469,6 +495,7 @@ async function handleAdmin(path: string, request: Request, env: Env): Promise<Re
  * @param toYear - Final season, inclusive.
  * @param minYear - Earliest season the operation supports.
  * @param maxYears - Most seasons one request may cover.
+ * @param maxYear - Latest season the operation supports (defaults to current UTC year).
  * @returns The caller-facing problem, or null when the range is accepted.
  * @example
  * validateYearRange(2024, 2025, MIN_BROWNLOW_YEAR, MAX_BROWNLOW_YEARS); // null
@@ -478,11 +505,11 @@ function validateYearRange(
   toYear: number,
   minYear: number,
   maxYears: number,
+  maxYear: number = new Date().getUTCFullYear(),
 ): string | null {
   if (toYear < fromYear) return "toYear must be >= fromYear";
-  const currentYear = new Date().getUTCFullYear();
-  if (fromYear < minYear || toYear > currentYear) {
-    return `years must be between ${minYear} and ${currentYear}`;
+  if (fromYear < minYear || toYear > maxYear) {
+    return `years must be between ${minYear} and ${maxYear}`;
   }
   if (toYear - fromYear + 1 > maxYears) {
     return maxYears === 1

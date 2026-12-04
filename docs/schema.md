@@ -429,8 +429,8 @@ coaching diagnostics, conflicts or success timestamps.
 constraints, indexes, all six integrity views, triggers, and reference seeds.
 Column order and SQL formatting do not change the comparison.
 
-The active `0027_baseline.sql` supplies 106 reviewed venue names, geodata and
-canonical aliases, plus competitions and operational singleton rows. The seed
+`0027_baseline.sql` and later migrations supply 107 reviewed venue names,
+geodata and canonical aliases, plus competitions and singleton rows. The seed
 retains unknown coordinates for unclassified venues.
 
 Production adopted this baseline through migration 0026 before history removal.

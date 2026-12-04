@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { COMPETITION_CODES, type CompetitionCode } from "../lib/competitions";
 import { batchRow, batchRows } from "../lib/decode";
 import { playedMatch } from "../lib/match-state";
+import { toMelbourneDate } from "../lib/time";
 import { LEASE_TTL_MINUTES } from "../sync/lease";
 import type { Env } from "../types";
 import { COACHING_CONFLICTS_SQL, UNRESOLVED_COACH_JOINS_SQL } from "../lib/coaching-queries";
@@ -161,8 +162,9 @@ export async function getAdminStatus(
       `SELECT
          SUM(CASE WHEN type IN ('sync:AFLM:lineups','sync:AFLW:lineups','sync:VFL:lineups','sync:VFLW:lineups')
                        AND error LIKE 'fetchLineup failed:%' THEN 1 ELSE 0 END) AS partialLineupEvents,
-         SUM(CASE WHEN type IN ('sync:AFLM:stats','sync:AFLW:stats','sync:VFL:stats','sync:VFLW:stats')
-                       AND (error LIKE 'fetchPlayerStats failed:%' OR error LIKE 'partial season stats:%')
+         SUM(CASE WHEN (type = 'sync:stats-refresh' AND error IS NOT NULL)
+                       OR (type IN ('sync:AFLM:stats','sync:AFLW:stats','sync:VFL:stats','sync:VFLW:stats')
+                           AND (error LIKE 'fetchPlayerStats failed:%' OR error LIKE 'partial season stats:%'))
                   THEN 1 ELSE 0 END) AS partialStatsEvents,
          SUM(CASE WHEN type = 'sync:stats:unmapped-team' THEN 1 ELSE 0 END) AS unmappedTeamEvents
        FROM sync_log WHERE timestamp >= ?1`,
@@ -175,13 +177,19 @@ export async function getAdminStatus(
     env.DB.prepare(UNRESOLVED_COACH_JOINS_SQL),
     env.DB.prepare(COACHING_CONFLICTS_SQL),
     env.DB.prepare(
-      `SELECT 2 * COUNT(DISTINCT m.id) AS expectedAssignments,
-              COUNT(DISTINCT CAST(mc.match_id AS TEXT) || ':' || CAST(mc.team_id AS TEXT)) AS observedAssignments
-       FROM competitions c JOIN seasons s ON s.competition_id = c.id
-       JOIN matches m ON m.season_id = s.id
-       LEFT JOIN match_coaches mc ON mc.match_id = m.id AND mc.team_id IN (m.home_team_id, m.away_team_id)
-       WHERE c.code = 'AFLM' AND s.year = ?1 AND ${playedMatch("m")}`,
-    ).bind(now.getUTCFullYear()),
+      `SELECT 2 * COUNT(*) AS expectedAssignments,
+              COUNT(hc.match_id) + COUNT(ac.match_id) AS observedAssignments
+       FROM matches m
+       LEFT JOIN match_coaches hc ON hc.match_id = m.id AND hc.team_id = m.home_team_id
+       LEFT JOIN match_coaches ac ON ac.match_id = m.id AND ac.team_id = m.away_team_id
+       WHERE m.season_id = (
+         SELECT s.id FROM seasons s JOIN competitions c ON c.id = s.competition_id
+         WHERE c.code = 'AFLM'
+           AND EXISTS (SELECT 1 FROM matches m2 WHERE m2.season_id = s.id AND m2.date <= ?1)
+         ORDER BY s.year DESC, s.season_key DESC
+         LIMIT 1
+       ) AND ${playedMatch("m")}`,
+    ).bind(toMelbourneDate(now)),
     env.DB.prepare(`SELECT in_progress, write_started_at, write_operation,
       (SELECT COUNT(*) FROM sync_log a WHERE a.type LIKE 'audit:season:%' AND a.error IS NOT NULL
        AND a.id=(SELECT MAX(b.id) FROM sync_log b WHERE b.type=a.type)) AS auditScopesUnresolved,

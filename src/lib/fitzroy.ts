@@ -87,20 +87,3 @@ export async function runFitzroy<A, E extends Error>(
     }),
   };
 }
-
-/**
- * Run a fitzroy Effect and return its data, throwing its error on failure.
- *
- * @param effect - A fitzroy call whose failure should propagate as a throw.
- * @returns The data the call succeeded with.
- * @throws The fitzroy error that ended the call, or a {@link FitzroyDefectError}.
- */
-export async function runFitzroyOrThrow<A, E extends Error>(
-  effect: Effect.Effect<A, E, FitzroyServices>,
-): Promise<A> {
-  const result = await runFitzroy(effect);
-
-  if (!result.success) throw result.error;
-
-  return result.data;
-}

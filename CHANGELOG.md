@@ -5,6 +5,51 @@ This file records all notable project changes.
 The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.1.0] - 2026-12-04
+
+This release bumps `fitzroy` to 7.1.0 and aligns admin sync and backfill routes
+with the v6 lease contract. It also fixes AFLM 2015 Brownlow backfill, status
+telemetry, and D1 schema hygiene.
+
+### Added in 6.1.0
+
+- Migration `0049` classifies Windsor Park as an open-air ground
+  (`roof = 'none'`), drops the unused `match_stats_refresh.provider_updated_at`
+  column, and aligns `pav_matches_insert` with `0048` (`status = 'Complete'`).
+- `POST /mcp/admin/backfill` accepts next-year upcoming seasons (current
+  Melbourne year + 1) and supports `fixturesOnly` on year-range requests.
+
+### Changed in 6.1.0
+
+- Bumps `fitzroy` from `7.0.1` to `7.1.0`.
+- `POST /mcp/admin/sync` and `POST /mcp/admin/backfill` now return HTTP 409
+  `OPERATION_BUSY` when another operation holds the lease, matching every other
+  admin route.
+- `GET /mcp/admin/status` counts `sync:stats-refresh` failures in
+  `degradation.partialStatsEvents` and resolves `coaching` current-season
+  counts from the latest started AFLM season rather than the calendar year.
+- `POST /mcp/admin/backfill-brownlow` skips cancelled regular-season matches
+  when checking six-vote totals, rejects positive votes on cancelled matches,
+  and applies season-aware team normalisation for pre-1997 Brisbane Bears.
+- `GET /mcp/health` checks cron liveness against `sync:*` rows only, captures
+  one timestamp per request, and projects only `timestamp`.
+- Admin bearer-token comparison hashes both inputs with SHA-256 before
+  constant-time byte comparison so token length cannot leak.
+- Sandbox truncation reports the pre-truncation character length when partial
+  cuts still exceed the cap.
+- `schema` tool `player_career_arc` joins `player_season_pav` on `team_id` so
+  mid-season club changes do not duplicate match totals.
+- Coaching observation and status queries join `match_coaches` by home and away
+  team keys without `COUNT(DISTINCT ...)` concatenation.
+- `CLAUDE.md` symlinks to `AGENTS.md` to prevent drift.
+
+### Removed in 6.1.0
+
+- Retired `scripts/backfill-dob.mts` (direct remote-D1 writer outside the
+  shared lease).
+- Unused `runFitzroyOrThrow`, unused PAV/stats-refresh `holder` parameters, and
+  leftover `"*"` entries in `ANALYTICS_COLUMNS`.
+
 ## [6.0.0] - 2026-11-10
 
 This release comes out of a whole-repository audit. It unifies the admin
@@ -88,8 +133,8 @@ Round. It also gives every lifecycle the Worker persists one owning module.
   opener would otherwise have had none of them. `matches` therefore holds
   `Upcoming` rows for a season that has not started.
 - If the provider cannot name a competition's current season, the latest
-  stored season that has started stands in (`sync:season-fallback`), so a
-  newly listed season without round dates cannot halt every sync.
+  stored started season stands in (`sync:season-fallback`). A newly listed
+  season without round dates cannot halt every sync.
 
 ### Changed in 5.1.0
 
@@ -97,8 +142,8 @@ Round. It also gives every lifecycle the Worker persists one owning module.
   only. AFLM 2027 starts at Round 1.
 - fitzroy moves to 7.0.1, which renumbers AFL Tables rounds for an Opening
   Round in 2024 to 2026 only.
-- The hourly coaching refresh follows the sync's current AFLM season, not the
-  calendar year, so it no longer polls a season that has not started.
+- The hourly coaching refresh follows the sync's current AFLM season instead of
+  the calendar year. It no longer polls a season that has not started.
 - `seasons.is_complete` is 1 when a season has matches and every one is
   `Complete` or `Cancelled`. Migration `0046` recomputes it, so AFLM 2015,
   VFL 2021 and VFLW 2021, each held open by a cancelled match, become
@@ -106,8 +151,8 @@ Round. It also gives every lifecycle the Worker persists one owning module.
 - "Played" means `status = 'Complete'` everywhere (`src/lib/match-state.ts`).
   PAV, weather, coverage, health and status no longer infer it from scores
   or accept a NULL status.
-- A failed forecast fetch retries after an hour (then 2, 4, 8, 16 and 24),
-  not a day, and a match that is backing off no longer takes a fetch slot.
+- A failed forecast fetch retries after an hour (then 2, 4, 8, 16 and 24)
+  instead of a day. A match that is backing off no longer takes a fetch slot.
 - The cron's scheduled time decides which stages a tick runs, so a late
   start cannot drop the hourly statistics, coaching and weather work.
 - A steady-state sync writes under `sync:steady:<competitions>`, so the cron

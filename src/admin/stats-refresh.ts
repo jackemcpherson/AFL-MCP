@@ -152,14 +152,7 @@ export async function operateStatsRefresh(
           ),
         ]);
       }
-      const report = await refreshDueStats(
-        writer,
-        now,
-        undefined,
-        season.id,
-        request.operationId,
-        operation.holder,
-      );
+      const report = await refreshDueStats(writer, now, undefined, season.id, request.operationId);
       // Pending matches are either due now (the batch cap deferred them) or
       // backing off after a failed fetch. The earliest retry tells the operator
       // when repeating this call can make progress.
