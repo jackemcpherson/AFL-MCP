@@ -1,9 +1,11 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    "isolatedDeclarations": false
   },
   "include": [
+    "alchemy.run.ts",
     "scripts/**/*.ts",
     "scripts/**/*.mts",
     "vite.config.ts",

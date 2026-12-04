@@ -5,6 +5,7 @@ import { defineConfig } from "vite-plus";
 const ignorePatterns = [
   ".claude/**",
   ".wrangler/**",
+  ".alchemy/**",
   "dist/**",
   // Frozen golden MCP contract files. Only the tickets that own them may change them.
   "test/fixtures/golden/**",
@@ -59,8 +60,8 @@ const config: UserConfig = defineConfig({
         },
       },
       {
-        // Tool configs and the Worker entry must default-export.
-        files: ["*.config.ts", "*.config.mts", "src/index.ts"],
+        // Tool configs, Alchemy stack, and the Worker entry must default-export.
+        files: ["*.config.ts", "*.config.mts", "alchemy.run.ts", "src/index.ts"],
         rules: {
           "import/no-default-export": "off",
         },
