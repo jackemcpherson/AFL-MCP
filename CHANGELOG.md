@@ -26,7 +26,8 @@ GitOps deployment workflow.
 ### Changed in 6.1.1
 
 - Migrated production deployment to Alchemy v2 GitOps (`alchemy.run.ts` and
-  `.github/workflows/gitops.yml`) and updated `README.md` to match.
+  `.github/workflows/gitops.yml`), granted `contents: read` on the `ci` caller
+  job so GitOps runs cleanly, and updated `README.md` to match.
 - Reduced `AGENTS.md` to minimal commands and operational reminders. A blinded
   ablation evaluation confirmed that executable lints and tests replace the
   removed prose with no quality loss.
