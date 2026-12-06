@@ -5,6 +5,40 @@ This file records all notable project changes.
 The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.1.1] - 2026-12-06
+
+This patch release enforces repository invariants with custom `oxlint` rules and
+constraint tests, trims redundant agent documentation, and ships the Alchemy v2
+GitOps deployment workflow.
+
+### Added in 6.1.1
+
+- Custom `oxlint` plugin (`tools/oxlint/afl-mcp/`) with nine repository rules.
+  It bans TypeScript enums, direct lease or marker access, raw match-status
+  SQL, and hardcoded round filters. It also bans non-Web APIs in `src/`, `ID`
+  casing, relative support imports, and ad-hoc `as D1Database` test fakes.
+- Repository constraint tests (`test/repo/constraints.test.ts`) verifying the
+  Vitest 4.1 override lockstep pin, deferred-framework boundaries, the 20-route
+  threshold in `src/index.ts`, and every custom `oxlint` rule.
+- Exported `SeasonSelectorFieldSchema` type alias in `src/lib/schemas.ts` for
+  `isolatedDeclarations` reuse across admin request schemas.
+
+### Changed in 6.1.1
+
+- Migrated production deployment to Alchemy v2 GitOps (`alchemy.run.ts` and
+  `.github/workflows/gitops.yml`), granted `contents: read` on the `ci` caller
+  job so GitOps runs cleanly, and updated `README.md` to match.
+- Reduced `AGENTS.md` to minimal commands and operational reminders. A blinded
+  ablation evaluation confirmed that executable lints and tests replace the
+  removed prose with no quality loss.
+- Updated Bun to 1.4.5 and refreshed lock file dependencies.
+
+### Removed in 6.1.1
+
+- Removed redundant and stale Markdown files under `docs/` and `archive/docs/`
+  whose live rules now sit in `oxlint` rules, `test/repo/constraints.test.ts`,
+  or the `schema` MCP tool.
+
 ## [6.1.0] - 2026-12-04
 
 This release bumps `fitzroy` to 7.1.0 and aligns admin sync and backfill routes
@@ -504,8 +538,8 @@ consumers permit the separate season-key schema transition.
 - Fitzroy 6 replaces the prior library dependency. The unbounded PAV endpoint
   returns HTTP 410 and the obsolete `skipPav` backfill flag fails validation.
 
-Read [the remediation guide](docs/remediation.md) for deployment order, exact
-request scopes, recovery procedures and the staged schema transition.
+The 4.0.0 release shipped with a remediation guide covering deployment order,
+exact request scopes, recovery procedures and the staged schema transition.
 
 ## Earlier Releases
 

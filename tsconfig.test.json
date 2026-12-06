@@ -4,5 +4,5 @@
     "types": ["@cloudflare/workers-types", "@cloudflare/vitest-pool-workers/types"]
   },
   "include": ["test/**/*.ts"],
-  "exclude": ["test/scripts/**"]
+  "exclude": ["test/scripts/**", "test/repo/**"]
 }
