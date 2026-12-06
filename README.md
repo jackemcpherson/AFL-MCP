@@ -1,13 +1,10 @@
 # AFL-MCP
 
-[![Publish](https://github.com/jackemcpherson/AFL-MCP/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/jackemcpherson/AFL-MCP/actions/workflows/deploy.yml)
+[![GitOps](https://github.com/jackemcpherson/AFL-MCP/actions/workflows/gitops.yml/badge.svg?branch=main)](https://github.com/jackemcpherson/AFL-MCP/actions/workflows/gitops.yml)
 
 MCP server for Australian football statistics covering AFL Men's, AFL Women's,
 VFL, and VFLW. Powered by Cloudflare Workers and D1, with cron-triggered sync
 from the AFL API via [fitzroy](https://www.npmjs.com/package/fitzroy).
-
-Migration and operator procedures are in
-[the remediation guide](docs/remediation.md).
 
 ## Coverage
 
@@ -59,9 +56,9 @@ The server negotiates MCP protocol revisions 2025-11-25, 2025-06-18 and
 2025-03-26 through the `initialize` handshake. Its instructions tell
 clients to call `schema` first and filter by competition. `schema`
 results and object `code` results carry `structuredContent` next to the
-text block. A call to an unknown tool returns JSON-RPC error `-32602`. See
-[the architecture guide](docs/architecture.md#mcp-protocol) for the full
-transport contract.
+text block. A call to an unknown tool returns JSON-RPC error `-32602`.
+`src/mcp/protocol.ts` and `test/fixtures/golden/mcp/` define the full transport
+contract.
 
 The no-argument `schema` call remains deterministic and read-free. To measure
 current completeness for exactly one competition-season, pass
@@ -145,10 +142,9 @@ Vitest 4.1 through `package.json` overrides until
 
 ### Deployment
 
-The repository does not deploy itself. Merging to `main` publishes the
-bundle and D1 migrations to R2. CI builds the bundle once and the publish
-job uploads those exact bytes. The cloudflare-infra GitOps pipeline
-promotes a commit, applies its migrations, then uploads the Worker. To
+Pull requests run CI and plan the Alchemy stack (`alchemy.run.ts`). Merging to
+`main` runs CI, applies D1 migrations (`wrangler d1 migrations apply`), deploys
+the Worker through `.github/workflows/gitops.yml`, and checks `/mcp/health`. To
 check the bundle locally:
 
 ```bash
@@ -210,10 +206,6 @@ coaching, and reconcile historical Bears matches. Two of them:
 Every admin operation and cron tick shares one ten-minute operation lease. An
 overlapping admin request returns `409` instead of duplicating upstream work.
 
-See [`docs/sync.md`](./docs/sync.md) for the full pipeline and the
-`shouldRunNow` gate. It also covers season structures that affect match-data
-queries, including Opening Round, finals codes, and the VFL Wildcard.
-
 ## Coaching and Native Publishers
 
 The database holds canonical AFL Tables coaching facts for AFLM from 1990.
@@ -222,26 +214,15 @@ The schema tool documents coach joins, source evidence, coverage and the native
 sync lease. Five-minute match ticks do not fetch coach profiles again.
 
 Historical Bears repair and coaching backfill use authenticated operator
-endpoints. Read the [coaching release operations](docs/coaching-release-operations.md)
-before previewing or authorising historical writes. FootyWire season-wide
-coaching remains unsupported.
+endpoints (`POST /mcp/admin/reconcile-bears`, `POST /mcp/admin/backfill-coaches`),
+which default to `dryRun: true`. FootyWire season-wide coaching remains
+unsupported.
 
 ## Database Baseline
 
 Fresh databases apply `src/db/migrations/0027_baseline.sql`, including required
-reference seeds. Existing databases skip it after the preceding GitOps adoption
+reference seeds. Existing databases skip it after the preceding adoption
 migration. Keep the existing migration ledger during upgrades.
-
-[Coaching Release Operations](docs/coaching-release-operations.md) records the
-adoption gates, historical migration tag and recovery procedure.
-
-## Further Documentation
-
-- [`docs/architecture.md`](./docs/architecture.md) - Worker entry, MCP
-  transport, sandbox model.
-- [`docs/sync.md`](./docs/sync.md) - Cron, gating, sync pipeline, PAV scope,
-  backfill and operator endpoints.
-- [`docs/schema.md`](./docs/schema.md) - D1 table reference.
 
 ## Contributing
 

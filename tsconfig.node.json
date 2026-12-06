@@ -2,15 +2,18 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "types": ["node"],
+    "allowImportingTsExtensions": true,
     "isolatedDeclarations": false
   },
   "include": [
     "alchemy.run.ts",
     "scripts/**/*.ts",
     "scripts/**/*.mts",
+    "tools/oxlint/afl-mcp/**/*.ts",
     "vite.config.ts",
     "vitest.config.mts",
-    "test/scripts/**/*.ts"
+    "test/scripts/**/*.ts",
+    "test/repo/**/*.ts"
   ],
   "exclude": ["tools/oxlint/anti-slop/**"]
 }
