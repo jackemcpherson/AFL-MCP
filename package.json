@@ -30,7 +30,7 @@
     "@types/node": "^26.0.0",
     "alchemy": "2.0.0-beta.88",
     "typescript": "^7.0.0",
-    "vite-plus": "1.8.0",
+    "vite-plus": "1.9.0",
     "vitest": "4.1.12",
     "wrangler": "^4.0.0"
   },
@@ -43,7 +43,7 @@
     "@vitest/spy": "4.1.12",
     "@vitest/utils": "4.1.12",
     "undici": "^8.0.0",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
     "vitest": "4.1.12"
   }
 }
