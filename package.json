@@ -17,15 +17,15 @@
     "check:schema": "python3 scripts/test_schema_parity.py && python3 scripts/verify_schema_parity.py"
   },
   "dependencies": {
-    "effect": "4.2.0",
+    "effect": "4.2.1",
     "fitzroy": "7.1.0"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@cloudflare/vitest-pool-workers": "0.23.0",
     "@cloudflare/workers-types": "^5.0.0",
-    "@effect/platform-bun": "4.2.0",
-    "@effect/platform-node": "4.2.0",
+    "@effect/platform-bun": "4.2.1",
+    "@effect/platform-node": "4.2.1",
     "@oxlint/plugins": "1.96.0",
     "@types/node": "^26.0.0",
     "alchemy": "2.0.0-beta.88",
