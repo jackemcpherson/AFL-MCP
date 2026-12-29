@@ -2,7 +2,7 @@ name: CI
 
 # One run per PR head. The main ruleset requires the `check` context and an
 # up-to-date branch, so a PR's last run already covers the tree that lands on
-# main. deploy.yml and release.yml call this workflow for main and tags.
+# main. gitops.yml and release.yml call this workflow for main and tags.
 on:
   pull_request:
   workflow_dispatch:
@@ -11,11 +11,6 @@ on:
       ref:
         type: string
         required: false
-      upload-bundle:
-        description: "Upload the dry-run bundle and migrations for publishing"
-        type: boolean
-        required: false
-        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -57,24 +52,9 @@ jobs:
       - name: Test
         run: bunx vp test --run
 
-      # Bundles the Worker as a deploy would, with no credentials and no
-      # upload. deploy.yml publishes these exact bytes.
+      # Proves the Worker bundles, with no credentials and no upload. The deploy
+      # itself builds through alchemy.run.ts.
       - name: Bundle Worker (dry run)
         run: bunx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/wrangler-dry-run"
         env:
           WRANGLER_SEND_METRICS: "false"
-
-      - name: Bundle D1 migrations
-        if: inputs.upload-bundle
-        run: tar -czf "$RUNNER_TEMP/wrangler-dry-run/migrations.tar.gz" -C src/db migrations
-
-      - name: Upload bundle for publishing
-        if: inputs.upload-bundle
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: worker-bundle
-          path: |
-            ${{ runner.temp }}/wrangler-dry-run/index.js
-            ${{ runner.temp }}/wrangler-dry-run/migrations.tar.gz
-          if-no-files-found: error
-          retention-days: 1
