@@ -62,6 +62,18 @@ describe("assertReadOnlySql", () => {
     expect(() => assertReadOnlySql("/* SELECT */ DROP TABLE matches")).toThrow(ReadOnlySqlError);
   });
 
+  it("rejects named variables", () => {
+    for (const variable of ["$x", "@x", ":x", "#x"]) {
+      expect(() => assertReadOnlySql(`SELECT ${variable}`)).toThrow(
+        "Read-only access: bind values with ? placeholders, not named variables.",
+      );
+    }
+  });
+
+  it("allows named-variable characters inside string literals", () => {
+    expect(() => assertReadOnlySql("SELECT '$ @ : #', kickoff_at FROM matches")).not.toThrow();
+  });
+
   it("rejects transaction control", () => {
     expect(() => assertReadOnlySql("BEGIN")).toThrow(ReadOnlySqlError);
   });

@@ -8,6 +8,10 @@
  * (`WITH x AS (...) DELETE FROM ...`). We therefore require a read-only
  * leading keyword AND reject any write/DDL keyword appearing anywhere in
  * the statement once comments and string literals are stripped.
+ *
+ * Stripping is only sound while this scanner and SQLite's tokeniser agree on
+ * the text. Named variables are the one form they read differently, and the
+ * sandbox binds by position only, so named variables are rejected outright.
  */
 
 import { Schema } from "effect";
@@ -17,6 +21,9 @@ const ALLOWED_LEADING_KEYWORDS = new Set(["SELECT", "WITH", "EXPLAIN"]);
 
 const FORBIDDEN_KEYWORDS =
   /\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER|CREATE|TRUNCATE|PRAGMA|ATTACH|DETACH|VACUUM|REINDEX|ANALYZE|BEGIN|COMMIT|ROLLBACK|SAVEPOINT)\b/i;
+
+/** The characters that start a named variable in SQLite. */
+const NAMED_VARIABLE_START = /[$@:#]/;
 
 const ReadOnlySqlErrorBase: TaggedErrorBase<ReadOnlySqlError, "ReadOnlySqlError", MessageFields> =
   Schema.TaggedError<ReadOnlySqlError>()("ReadOnlySqlError", {
@@ -93,8 +100,8 @@ function stripCommentsAndStrings(sql: string): string {
  * Validates that a SQL statement is read-only.
  *
  * A statement passes when its first keyword is `SELECT`, `WITH`, or
- * `EXPLAIN`, no write/DDL/session keyword appears anywhere outside
- * comments and string literals, and nothing but whitespace follows a `;`.
+ * `EXPLAIN`, no named variable or write/DDL/session keyword appears anywhere
+ * outside comments and string literals, and nothing but whitespace follows a `;`.
  *
  * @param sql - The statement supplied by sandboxed code.
  * @throws ReadOnlySqlError if the statement is not provably read-only.
@@ -105,6 +112,11 @@ export function assertReadOnlySql(sql: string): void {
   if (!ALLOWED_LEADING_KEYWORDS.has(leading)) {
     throw new ReadOnlySqlError({
       message: "Read-only access: statements must begin with SELECT, WITH, or EXPLAIN.",
+    });
+  }
+  if (NAMED_VARIABLE_START.test(cleaned)) {
+    throw new ReadOnlySqlError({
+      message: "Read-only access: bind values with ? placeholders, not named variables.",
     });
   }
   const forbidden = cleaned.match(FORBIDDEN_KEYWORDS);
