@@ -5,6 +5,25 @@ This file records all notable project changes.
 The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.1.2] - 2026-12-29
+
+This patch release closes a gap in the read-only check behind the `code` tool.
+Update any copy you run yourself.
+
+### Security in 6.1.2
+
+- The SQL guard refuses variables named with `$`, `@`, `:` or `#`. The guard
+  and SQLite read those names differently, so a statement that writes could pass
+  as one that reads. Bind values with `?`, the only form the tool documents.
+  Existing queries that use `?` behave as before.
+
+### Changed in 6.1.2
+
+- A pull request runs the checks once instead of twice. The deploy still runs
+  them on `main` before it applies anything.
+- The CI workflow drops a bundle upload that nothing used.
+- Updated Effect to 4.2.1 and refreshed the development tools.
+
 ## [6.1.1] - 2026-12-06
 
 This patch release enforces repository invariants with custom `oxlint` rules and
