@@ -68,6 +68,15 @@ describe("sandbox security (end-to-end through the MCP endpoint)", () => {
     expect(body.result?.content[0]?.text).toMatch(/read-only/i);
   });
 
+  it("rejects named variables through the sandbox", async () => {
+    for (const variable of ["$x", "@x", ":x", "#x"]) {
+      const sql = JSON.stringify(`SELECT ${variable} AS v`);
+      const body = await callCodeTool(`return db.prepare(${sql}).bind("x").all()`);
+      expect(body.result?.isError).toBe(true);
+      expect(body.result?.content[0]?.text).toMatch(/read-only/i);
+    }
+  });
+
   it("leaves the database untouched after rejected writes", async () => {
     await callCodeTool('return db.prepare("DELETE FROM competitions").all()');
     const after = await env.DB.prepare("SELECT COUNT(*) AS n FROM competitions").first<{
